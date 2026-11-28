@@ -1,7 +1,7 @@
 {
   "name": "clone-sound",
   "productName": "Clone Sound",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Generador automático de charts para Clone Hero",
   "main": "main.js",
   "author": "RYUuu420",
