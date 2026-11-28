@@ -301,7 +301,7 @@ function spPhrases(tm,notes){
 }
 function generateChart(an,o,dur){
   const useConst=o.tempo==='fixed'||(o.tempo==='auto'&&an.constSd<0.018);
-  const tm=makeTempoMap(useConst?an.beatsConst:an.beats,an.downPhase,dur,(o.shift||0)/1000);
+  const tm=makeTempoMap(useConst?an.beatsConst:an.beats,useConst&&an.downPhaseConst!=null?an.downPhaseConst:an.downPhase,dur,(o.shift||0)/1000);
   const tracks={};
   if(o.guitar)tracks.guitar=genGuitar(an,tm,o);
   if(o.bass)tracks.bass=genBass(an,tm,o);

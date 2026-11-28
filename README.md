@@ -44,6 +44,14 @@ No necesitas saber hacer charts ni usar un editor: agregas la canción, revisas 
 
 > **Aviso de Windows:** como el programa no tiene firma digital (un certificado de pago), la primera vez Windows puede mostrar *«Windows protegió tu PC»*. Pulsa **Más información → Ejecutar de todas formas**.
 
+## Vista previa
+
+Antes de guardar puedes ver la pista animada con las notas generadas y escuchar las notas detectadas.
+
+<p align="center">
+  <img src="docs/vista-previa.png" width="820" alt="Vista previa de Clone Sound">
+</p>
+
 ## Cómo se usa
 
 1. Pulsa **Cambiar carpeta** y elige tu carpeta de canciones de Clone Hero (por ejemplo `Documentos\Clone Hero\Songs`).

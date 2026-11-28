@@ -404,9 +404,15 @@ function dice(a,b){const A=toks(a),B=toks(b);if(!A.size||!B.size)return 0;let i=
 function cleanTitle(t){return String(t||'').replace(/\[[^\]]*\]/g,' ').replace(/\((?=[^)]*(official|video|lyric|letra|audio|hd|4k|visualizer|clip|oficial))[^)]*\)/gi,' ').replace(/^\d+\s*[.\-)]\s*/,'').replace(/\s+/g,' ').trim();}
 const stripParens=t=>String(t||'').replace(/\([^)]*\)/g,' ').replace(/\s+/g,' ').trim();
 function scoreCand(s,c){
-  const ts=Math.max(dice(cleanTitle(s.title),c.title),dice(stripParens(cleanTitle(s.title)),stripParens(c.title)));
   const known=s.artist&&s.artist!=='Desconocido';
-  const as=known?Math.max(dice(s.artist,c.artist),dice(s.artist.split(/,|&| x | y /i)[0],c.artist)):0.5;
+  const one=(title,artist)=>{
+    const ts=Math.max(dice(cleanTitle(title),c.title),dice(stripParens(cleanTitle(title)),stripParens(c.title)));
+    const as=known?Math.max(dice(artist,c.artist),dice(artist.split(/,|&| x | y /i)[0],c.artist)):0.5;
+    return {ts,as};
+  };
+  // muchos archivos se llaman "Título - Artista" en vez de "Artista - Título": se prueban las dos formas
+  let {ts,as}=one(s.title,s.artist);
+  if(known){const w=one(s.artist,s.title);if(w.ts+w.as>ts+as){ts=w.ts;as=w.as;}}
   const ds=s.duration&&c.duration?Math.max(0,1-Math.abs(s.duration-c.duration)/10):0.5;
   // se prefieren los discos originales frente a recopilatorios y bandas sonoras
   const comp=/soundtrack|motion picture|banda sonora|greatest|hits|compilation|now that|essentials|best of|lo mejor|exitos|éxitos|party|workout|playlist|mix 20|vol\./i.test(c.album||'')?0.08:0;

@@ -300,17 +300,43 @@ function analyze(x,sr,report,opts){
   let times=bt.frames.map(f=>f/fps+LAT);
   if(times.length<4){times=[];for(let t=0.05;t<duration;t+=0.5)times.push(t);}
   times=cleanBeats(times);
-  const fit=fitLine(times);
-  const beatsConst=times.map((_,i)=>fit.inter+fit.slope*i);
+  // Tempo fijo: cada pulso se numera por su posición en el tiempo (no por orden), así un pulso
+  // de más o de menos en una parte sin batería no descuadra el ajuste. Se ajusta una recta robusta.
+  // 1) se busca el período y la fase que alinean más pulsos (los tramos donde el seguidor se pierde no cuentan)
+  const ivs=[];for(let i=0;i+1<times.length;i++)ivs.push(times[i+1]-times[i]);
+  const P0=median(ivs);let best={R:-1,P:P0,t0:times[0]};
+  for(let f=-0.012;f<=0.012;f+=0.0002){
+    const Pc=P0*(1+f);let cx=0,cy=0;
+    for(const t of times){const a=2*Math.PI*t/Pc;cx+=Math.cos(a);cy+=Math.sin(a);}
+    const R=Math.hypot(cx,cy)/times.length;
+    if(R>best.R){let ph=Math.atan2(cy,cx)/(2*Math.PI);if(ph<0)ph+=1;best={R,P:Pc,t0:ph*Pc};}
+  }
+  // 2) se refina con mínimos cuadrados usando solo los pulsos que caen en la rejilla
+  let slope=best.P,inter=best.t0;
+  for(let it=0;it<3;it++){
+    const pts=[];for(const t of times){const k=Math.round((t-inter)/slope),d=t-(inter+slope*k);if(Math.abs(d)<0.06)pts.push([k,t]);}
+    if(pts.length<8)break;
+    let mi=0,mt=0;for(const [k,t] of pts){mi+=k;mt+=t;}mi/=pts.length;mt/=pts.length;
+    let sxy=0,sxx=0;for(const [k,t] of pts){sxy+=(k-mi)*(t-mt);sxx+=(k-mi)*(k-mi);}
+    if(sxx>0){slope=sxy/sxx;inter=mt-slope*mi;}
+  }
+  // 3) qué tan fijo es: desviación mediana de todos los pulsos respecto a la rejilla
+  const devs=times.map(t=>{const k=Math.round((t-inter)/slope);return Math.abs(t-(inter+slope*k));});
+  const fit={sd:median(devs)};
+  const iMin=Math.floor((times[0]-inter)/slope+0.5),iMax=Math.ceil((times[times.length-1]-inter)/slope-0.5),beatsConst=[];
+  for(let k=iMin;k<=iMax;k++)beatsConst.push(inter+slope*k);
   const beats=times.map((_,i)=>{const f=fitLine(times,Math.max(0,i-4),Math.min(times.length-1,i+4));return f.inter+f.slope*i;});
   for(let i=1;i<beats.length;i++)if(beats[i]<=beats[i-1]+0.05)beats[i]=beats[i-1]+0.05;
-  const ph=[0,0,0,0];
-  beats.forEach((t,i)=>{
-    const f=Math.round((t-LAT)*fps),kv=maxNear(eK,f,2),gv=maxNear(eG,f,2),cv=maxNear(eH,f,2)*kv,sv=maxNear(eS,f,2);
-    for(let k=0;k<4;k++){const rel=((i-k)%4+4)%4;
-      if(rel===0)ph[k]+=kv+0.7*gv+cv-0.6*sv;else if(rel===2)ph[k]+=0.5*kv-0.6*sv;else ph[k]+=0.6*sv-0.3*kv;}
-  });
-  let downPhase=0;for(let k=1;k<4;k++)if(ph[k]>ph[downPhase])downPhase=k;
+  // fase del compás (dónde cae el tiempo 1), para cada rejilla de pulsos
+  const phaseOf=arr=>{const ph=[0,0,0,0];
+    arr.forEach((t,i)=>{
+      const f=Math.round((t-LAT)*fps);if(f<0||f>=nF)return;
+      const kv=maxNear(eK,f,2),gv=maxNear(eG,f,2),cv=maxNear(eH,f,2)*kv,sv=maxNear(eS,f,2);
+      for(let k=0;k<4;k++){const rel=((i-k)%4+4)%4;
+        if(rel===0)ph[k]+=kv+0.7*gv+cv-0.6*sv;else if(rel===2)ph[k]+=0.5*kv-0.6*sv;else ph[k]+=0.6*sv-0.3*kv;}
+    });
+    let d=0;for(let k=1;k<4;k++)if(ph[k]>ph[d])d=k;return d;};
+  const downPhase=phaseOf(beats),downPhaseConst=phaseOf(beatsConst);
   report(0.92);
 
   /* ---------- notas ---------- */
@@ -347,7 +373,7 @@ function analyze(x,sr,report,opts){
     for(let t=c*CH;t<Math.min(nF,(c+1)*CH);t++)for(let b=0;b<B;b++){if(bandF[b]<70||bandF[b]>2500)continue;chroma[o+pcOf[b]]+=SH[t*B+b];}
     let n=0;for(let k=0;k<12;k++){chroma[o+k]=Math.sqrt(chroma[o+k]);n+=chroma[o+k]*chroma[o+k];}n=Math.sqrt(n)||1;for(let k=0;k<12;k++)chroma[o+k]/=n;}
   const iv=[];for(let i=0;i+1<beats.length;i++)iv.push(beats[i+1]-beats[i]);
-  return {version:3,chroma,chromaRate:fps/CH,sr,fps,duration,bpm:60/median(iv),beats,beatsConst,constSd:fit.sd,downPhase,gtr,bass,drums,rms,
+  return {version:3,chroma,chromaRate:fps/CH,sr,fps,duration,bpm:60/median(iv),beats,beatsConst,constSd:fit.sd,downPhase,downPhaseConst,gtr,bass,drums,rms,
     melody:{path:gtrLine==="hi"?mel.path:bas.path,voiced:gtrLine==="hi"?vM:vB,line:gtrLine},
     debug:opts&&opts.debug?{salM,salB,nbM,nbB,ML,BL,RES,bas,vB,SH,S,B,bandF:Array.from(bandF),eG,eB}:undefined};
 }
